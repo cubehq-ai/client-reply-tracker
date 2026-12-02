@@ -541,6 +541,12 @@ td > input[type="text"] { display: inline-block; }
 .msg-html img[data-blocked] {
   display: inline-block; min-width: 18px; min-height: 18px;
   background: var(--panel-2); border: 1px dashed var(--border); border-radius: 3px;
+  /* The browser draws a blocked image's alt text, in its own broken-image
+     styling. A marketing email has alt text on every tile, so the message
+     filled with red underlined captions like "Image of Daniel-Etienne Defaix
+     Chablis" where the pictures should be. The placeholder box stays; the
+     caption does not. */
+  font-size: 0; color: transparent; text-indent: -9999px;
 }
 .msg-html td, .msg-html th { text-align: left; }
 .msg-html a { color: var(--accent); }

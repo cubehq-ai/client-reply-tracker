@@ -97,4 +97,13 @@ describe('role addresses are filtered without a model call', () => {
     expect(r.classify).toBe(false);
     expect(r.filterReason).toBe('client_marketing');
   });
+
+  it('filters a client campaign from an address that is not a role word', () => {
+    // drinks@ is nobody's idea of a role name, and it sent four Thanksgiving
+    // newsletters into Needs reply. The header settles it without the name.
+    const promo = { ...msg('drinks@acme.com'), headers: { 'list-unsubscribe': '<https://x/u>' } } as any;
+    const r = triage(promo, { clientId: 1 } as any, { ...ctx, isClient: true } as any);
+    expect(r.classify).toBe(false);
+    expect(r.filterReason).toBe('client_marketing');
+  });
 });

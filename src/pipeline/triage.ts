@@ -182,11 +182,25 @@ export function triage(msg: NormalizedMessage, match: ClientMatch, ctx: TriageCo
         filterReason: 'calendar', unmatchedClient: false,
       };
     }
-    // A client's own marketing list. Neither signal is enough alone: a person
-    // at the client writing from Promotions is real work, and their support@
-    // answering a thread is too. Together they are a campaign send, which is
-    // how info@theirdomain filled the queue with "Final Hours of Our Biggest
-    // Sale" addressed to nobody in particular.
+    // A client's own marketing list.
+    //
+    // List-Unsubscribe and List-Id are decisive on their own. They are set by
+    // the sending platform, not guessed at by a filter, and a person writing
+    // to us never carries one: there is nothing to unsubscribe from. Requiring
+    // a role sender as well missed every campaign from an address that is not
+    // an obvious role word, which is how drinks@ sent four Thanksgiving
+    // newsletters into Needs reply.
+    //
+    // A Gmail category label is different. That IS a guess, and a client's
+    // real mail lands in Promotions often enough that it cannot stand alone,
+    // so it still needs a role sender beside it.
+    const h = msg.headers;
+    if ('list-unsubscribe' in h || 'list-id' in h) {
+      return {
+        branch: 'client', classify: false, reason: 'filtered',
+        filterReason: 'client_marketing', unmatchedClient: false,
+      };
+    }
     const blast = bulkSignal(msg);
     if (blast && isRoleAddress(local)) {
       return {

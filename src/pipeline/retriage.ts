@@ -33,13 +33,18 @@ export async function retriageOpenItems(dryRun = false): Promise<RetriageResult>
   // available after the fact.
   const rows = await query<{
     item_id: string; subject: string | null; from_email: string;
-    client_id: string | null; labels: string[];
+    client_id: string | null; labels: string[]; has_unsub: boolean; is_thread_start: boolean;
   }>(
     `SELECT DISTINCT ON (i.id)
             i.id AS item_id, m.subject, m.from_email, i.client_id,
             COALESCE((SELECT array_agg(DISTINCT l)
                         FROM message_copies mc, unnest(mc.labels) AS l
-                       WHERE mc.message_id = m.id), '{}') AS labels
+                       WHERE mc.message_id = m.id), '{}') AS labels,
+            -- Evaluated in the database on purpose. The bodies average 25KB
+            -- and this would otherwise drag every one of them across the
+            -- wire to ask a yes/no question about it.
+            (m.body_html ILIKE '%unsubscribe%') AS has_unsub,
+            (m.in_reply_to IS NULL) AS is_thread_start
        FROM items i
        JOIN messages m ON m.conversation_id = i.conversation_id AND m.direction = 'in'
       WHERE i.state = 'needs_reply' AND i.source = 'gmail'
@@ -72,13 +77,28 @@ export async function retriageOpenItems(dryRun = false): Promise<RetriageResult>
       continue;
     }
 
+    // Before the role gate, deliberately. List-Unsubscribe is what decides
+    // this at ingest and it says nothing about the sender's name; headers are
+    // not retained, so the unsubscribe link in the body stands in for it. A
+    // person writing to us has nothing to unsubscribe from. Behind the gate
+    // this never ran for drinks@, which is exactly the address that needed it.
+    // Thread starts only. A person replying inside a thread that quotes a
+    // newsletter carries the word "unsubscribe" in their body too, and
+    // "Re: Meeting Summary ..." from a real client was about to be closed on
+    // the strength of what they had quoted. A campaign send is never a reply.
+    if (r.client_id !== null && r.has_unsub && r.is_thread_start) {
+      toClose.push({ id: r.item_id, reason: 'client_marketing' });
+      byReason.client_marketing = (byReason.client_marketing ?? 0) + 1;
+      if (examples.length < 10) examples.push({ subject: r.subject, from: r.from_email, reason: 'client_marketing' });
+      continue;
+    }
+
     if (!isRoleAddress(local)) continue;
     const bulk = (r.labels ?? []).some((l) => BULK_LABELS.has(l));
-    const isClient = r.client_id !== null;
 
     // A client needs both signals; anyone else is filtered on the role alone,
     // exactly as triage decides it at ingest.
-    const reason = isClient ? (bulk ? 'client_marketing' : null) : 'role_address';
+    const reason = r.client_id !== null ? (bulk ? 'client_marketing' : null) : 'role_address';
     if (!reason) continue;
 
     toClose.push({ id: r.item_id, reason });
