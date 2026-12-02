@@ -12,7 +12,7 @@ import { syncAllMailboxes } from '../sync/mailboxSync.js';
 import { reconcileOpenItems } from '../sync/reconcile.js';
 import { clearExpiredLocks } from '../sync/locks.js';
 import { checkUnrespondedItems } from '../sync/hourly.js';
-import { purgeOldBodies } from '../sync/retention.js';
+import { purgeOldMail } from '../sync/retention.js';
 import { renewWatches } from '../sync/watch.js';
 import { syncSlackChannels, syncSlackUsers } from '../slack/sync.js';
 import { syncSlackChannelMessages } from '../slack/ingest.js';
@@ -117,7 +117,9 @@ export function startWorker(): void {
   cron.schedule('0 4 * * *', guarded('reconcile', reconcileOpenItems), { timezone: tz });
 
   // Retention purge (SPEC 11).
-  cron.schedule('30 4 * * *', guarded('purge-bodies', purgeOldBodies), { timezone: tz });
+  // Deletes the thread outright past MAIL_RETENTION_DAYS. It replaces the
+  // body blanking, which kept every row and every byte of body_html.
+  cron.schedule('30 4 * * *', guarded('purge-mail', () => purgeOldMail()), { timezone: tz });
 
   // Follow-up sweep and the daily digests (SPEC 6, 8).
   cron.schedule('0 8 * * 1-5', guarded('digests', () => sendDailyDigests()), { timezone: tz });

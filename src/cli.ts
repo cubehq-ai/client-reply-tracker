@@ -10,7 +10,7 @@ import { reconcileOpenItems } from './sync/reconcile.js';
 import { retriageOpenItems } from './pipeline/retriage.js';
 import { pruneRemovedClients } from './sync/pruneClients.js';
 import { renewWatches } from './sync/watch.js';
-import { purgeOldBodies } from './sync/retention.js';
+import { purgeOldBodies, purgeOldMail } from './sync/retention.js';
 import { sendDailyDigests, sendImmediateAlerts } from './sync/digest.js';
 import { modelStatus, trainLocalClassifier } from './llm/localClassifier.js';
 import { applyRoster } from './sync/roster.js';
@@ -65,6 +65,13 @@ const commands: Record<string, () => Promise<unknown>> = {
   retriage: () => retriageOpenItems(process.argv.includes('--dry')),
   'renew-watches': () => renewWatches(),
   'purge-bodies': () => purgeOldBodies(),
+  /**
+   * Delete mail past MAIL_RETENTION_DAYS, threads and items with it.
+   *
+   *   npm run cli purge-mail -- --dry
+   *   npm run cli purge-mail
+   */
+  'purge-mail': () => purgeOldMail(process.argv.includes('--dry')),
   digests: () => sendDailyDigests(),
   alerts: () => sendImmediateAlerts(),
   'train-classifier': () => trainLocalClassifier(),

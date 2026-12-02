@@ -87,6 +87,12 @@ export const config = {
     backfillDays: num('BACKFILL_DAYS', 30),
     bodyRetentionDays: num('BODY_RETENTION_DAYS', 90),
     /**
+     * How long this tool keeps a mail thread at all. Past it the conversation
+     * is deleted, not blanked: messages, copies, attachments and the item go
+     * with it. Gmail keeps the mail; this is only our copy.
+     */
+    mailRetentionDays: num('MAIL_RETENTION_DAYS', 21),
+    /**
      * How long an unanswered client message may sit before it counts as
      * unresponded. Anything newer is still in normal working flow.
      */
