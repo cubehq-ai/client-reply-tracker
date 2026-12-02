@@ -39,6 +39,8 @@ export type Filters = Record<string, string>;
  * default explicitly makes the control, its count and the list one thing.
  */
 const DEFAULT_WAIT_HOURS = '12';
+/** Rows per page. The API caps a page anyway; this makes the cap navigable. */
+const PAGE_SIZE = 100;
 
 export function Inbox({ user, filters, setFilters, clients, users, teams, onOpen, openItem, title, subtitle, refreshKey, classifier }: {
   user: User; filters: Filters; setFilters: (f: Filters) => void;
@@ -60,14 +62,23 @@ export function Inbox({ user, filters, setFilters, clients, users, teams, onOpen
     api.slackChannels().then((r) => setChannels(r.channels)).catch(() => setChannels([]));
   }, [refreshKey]);
 
+  // The list has always asked for 100 rows and rendered whatever came back,
+  // with no way to reach row 101. With 553 items matching, 453 of them were
+  // unreachable while the header cheerfully counted them.
+  const [page, setPage] = useState(0);
+  // Any change to what is being listed invalidates the offset: staying on
+  // page 5 of a filter that now matches 12 rows shows an empty list.
+  const filterKey = JSON.stringify(filters);
+  useEffect(() => { setPage(0); }, [filterKey]);
+
   const params = useMemo(() => {
-    const p: Filters = { limit: '100', ...filters };
+    const p: Filters = { limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE), ...filters };
     if (!p.source) p.source = 'gmail';
     if (!p.tab) p.tab = 'needs_reply';
     if (!p.waitHours) p.waitHours = DEFAULT_WAIT_HOURS;
     if (!p.waitOp) p.waitOp = 'gt';
     return p;
-  }, [filters]);
+  }, [filters, page]);
 
   useEffect(() => {
     let live = true;
@@ -286,6 +297,18 @@ export function Inbox({ user, filters, setFilters, clients, users, teams, onOpen
             </div>
           </div>
         )))}
+
+        {data && data.total > PAGE_SIZE && (
+          <div className="pager">
+            <button className="btn small" disabled={page === 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</button>
+            <span className="muted">
+              {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, data.total)} of {data.total}
+            </span>
+            <button className="btn small" disabled={(page + 1) * PAGE_SIZE >= data.total}
+              onClick={() => setPage((p) => p + 1)}>Next</button>
+          </div>
+        )}
       </div>
     </>
   );

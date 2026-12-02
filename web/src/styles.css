@@ -834,3 +834,14 @@ td:has(select), td:has(input), td:has(.btn), td:has(button) { text-align: left; 
 /* A chip used as a toolbar filter has to match the controls beside it; the
    chips row sets a smaller height that looks ragged in the toolbar. */
 .toolbar-filters .chip { height: 34px; border-radius: 7px; }
+
+/* Pager under the inbox list. Centred, so it reads as the end of the list
+   rather than as another row. */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 16px 12px 24px;
+}
+.pager .muted { font-size: 13px; }
