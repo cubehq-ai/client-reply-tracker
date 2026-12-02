@@ -57,9 +57,29 @@ describe('role addresses are filtered without a model call', () => {
     });
   }
 
-  it('never filters a client on a role address', () => {
+  it('keeps a client writing from a role address in a real thread', () => {
     const r = triage(msg('support@acme.com'), { clientId: 1 } as any, { ...ctx, isClient: true } as any);
     expect(r.branch).toBe('client');
     expect(r.classify).toBe(true);
+  });
+
+  it('keeps a person at the client even when Gmail filed it under Promotions', () => {
+    const m = { ...msg('priya@acme.com'), labels: ['CATEGORY_PROMOTIONS'] } as any;
+    const r = triage(m, { clientId: 1 } as any, { ...ctx, isClient: true } as any);
+    expect(r.classify).toBe(true);
+  });
+
+  it('filters the client\'s own marketing blast: role sender plus list machinery', () => {
+    const promo = { ...msg('info@acme.com'), labels: ['CATEGORY_PROMOTIONS'] } as any;
+    const r = triage(promo, { clientId: 1 } as any, { ...ctx, isClient: true } as any);
+    expect(r.classify).toBe(false);
+    expect(r.filterReason).toBe('client_marketing');
+  });
+
+  it('filters a client blast carrying List-Unsubscribe without the label', () => {
+    const promo = { ...msg('news@acme.com'), headers: { 'list-unsubscribe': '<mailto:u@acme.com>' } } as any;
+    const r = triage(promo, { clientId: 1 } as any, { ...ctx, isClient: true } as any);
+    expect(r.classify).toBe(false);
+    expect(r.filterReason).toBe('client_marketing');
   });
 });

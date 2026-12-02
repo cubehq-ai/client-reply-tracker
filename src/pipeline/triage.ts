@@ -124,6 +124,24 @@ function automatedSignal(msg: NormalizedMessage): string | null {
   return null;
 }
 
+
+/**
+ * Bulk signals that survive being a client's own domain.
+ *
+ * Client mail skips the label rules on purpose, because a client writing from
+ * Promotions is still a client. A marketing blast is different: it carries
+ * both a role sender and list machinery, and a person never does.
+ */
+function bulkSignal(msg: NormalizedMessage): string | null {
+  const h = msg.headers;
+  const precedence = (h.precedence ?? '').toLowerCase();
+  const label = msg.labels.find((l) => BULK_LABELS.has(l));
+  if (label) return `gmail_label:${label}`;
+  if ('list-unsubscribe' in h || 'list-id' in h) return 'list_header';
+  if (precedence === 'bulk' || precedence === 'list') return 'precedence';
+  return null;
+}
+
 export function triage(msg: NormalizedMessage, match: ClientMatch, ctx: TriageContext): TriageResult {
   const local = msg.fromEmail.split('@')[0] ?? '';
 
@@ -141,7 +159,19 @@ export function triage(msg: NormalizedMessage, match: ClientMatch, ctx: TriageCo
     if (automated) {
       return { branch: 'client', classify: false, reason: 'filtered', filterReason: automated, unmatchedClient: false };
     }
-    // Gmail's category labels are deliberately NOT consulted here.
+    // A client's own marketing list. Neither signal is enough alone: a person
+    // at the client writing from Promotions is real work, and their support@
+    // answering a thread is too. Together they are a campaign send, which is
+    // how info@theirdomain filled the queue with "Final Hours of Our Biggest
+    // Sale" addressed to nobody in particular.
+    const blast = bulkSignal(msg);
+    if (blast && isRoleAddress(local)) {
+      return {
+        branch: 'client', classify: false, reason: 'filtered',
+        filterReason: 'client_marketing', unmatchedClient: false,
+      };
+    }
+    // Gmail's category labels are otherwise deliberately NOT consulted here.
     return { branch: 'client', classify: true, reason: null, filterReason: null, unmatchedClient: false };
   }
 

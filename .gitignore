@@ -11,3 +11,6 @@ secrets/
 # Backups of .env made while editing it. These contain real credentials.
 .env.bak*
 .env.*.bak
+
+# Channel exports contain real client conversations.
+exports/
