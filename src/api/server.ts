@@ -27,7 +27,7 @@ import {
   exchangeGoogleCode, googleRedirectUri, googleSsoConfigured, HttpError, newOAuthState,
   requireRole, requireUser, setSessionCookie, userFromGoogle,
 } from './auth.js';
-import { draftReply, getThread, sendReply } from './compose.js';
+import { draftReply, getMessageBody, getThread, sendReply } from './compose.js';
 import { fetchAttachment } from './attachments.js';
 import { clientOverview, inboxFacets, listQueue, queueCounts, teamOverview, type QueueFilters, type QueueName } from './queues.js';
 import {
@@ -256,6 +256,13 @@ export async function buildServer(): Promise<FastifyInstance> {
     const user = await requireUser(req);
     const body = (req.body ?? {}) as { clientId?: number | null; watched?: boolean };
     return updateSlackChannel(user, String((req.params as any).id), body);
+  });
+
+  app.get('/api/items/:id/messages/:messageId/body', async (req) => {
+    const user = await requireUser(req);
+    const messageId = Number((req.params as any).messageId);
+    if (!Number.isFinite(messageId)) throw new HttpError(400, 'bad message id');
+    return getMessageBody(user, itemId(req), messageId);
   });
 
   app.get('/api/items/:id/slack-thread', async (req) => {

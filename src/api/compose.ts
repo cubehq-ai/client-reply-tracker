@@ -27,6 +27,8 @@ export interface ThreadMessage {
   filterReason: string | null;
   /** Sanitised on the client before rendering; null when the mail was text-only. */
   bodyHtml: string | null;
+  /** True when an HTML body exists but was not sent; fetch it on expand. */
+  htmlDeferred?: boolean;
   attachments: AttachmentRow[];
 }
 
@@ -138,6 +140,12 @@ export async function getThread(user: SessionUser, itemId: number, opts: { refre
 
   const byMessage = await listAttachments(rows.map((r: any) => Number(r.id)));
 
+  // The HTML bodies dominate the response: 547MB across the corpus, averaging
+  // 25KB and reaching 200KB each, against a 4KB cap on the text. One thread
+  // of 124 messages serialised to 16.8MB. The UI opens only the newest
+  // message, so every other body was paid for and thrown away. Only the last
+  // one travels now; the rest arrive from /messages/:id/body on expand.
+  const newestId = rows.length ? Number(rows[rows.length - 1]!.id) : null;
   const messages: ThreadMessage[] = rows.map((r) => ({
     id: Number(r.id),
     rfcMessageId: r.rfc_message_id,
@@ -152,7 +160,8 @@ export async function getThread(user: SessionUser, itemId: number, opts: { refre
     snippet: r.snippet ?? '',
     isDraft: r.is_draft,
     filterReason: r.filter_reason,
-    bodyHtml: r.body_html ? r.body_html : null,
+    bodyHtml: r.body_html && Number(r.id) === newestId ? r.body_html : null,
+    htmlDeferred: Boolean(r.body_html) && Number(r.id) !== newestId,
     attachments: byMessage.get(Number(r.id)) ?? [],
   }));
 
@@ -437,4 +446,24 @@ export async function draftReply(user: SessionUser, itemId: number): Promise<{ d
   });
   await audit(user, 'ai_draft', itemId, {});
   return { draft };
+}
+
+/**
+ * One message's HTML body, fetched when the reader expands it.
+ *
+ * The message is looked up through its item, not by id alone: the join is
+ * what stops this being a way to read any message in the database by
+ * guessing numbers. Sign-in is the same bar getThread sets.
+ */
+export async function getMessageBody(
+  _user: SessionUser, itemId: number, messageId: number,
+): Promise<{ bodyHtml: string | null }> {
+  const row = await one<{ body_html: string | null }>(
+    `SELECT m.body_html FROM messages m
+       JOIN items i ON i.conversation_id = m.conversation_id
+      WHERE i.id = $1 AND m.id = $2`,
+    [itemId, messageId],
+  );
+  if (!row) throw new HttpError(404, 'message not found');
+  return { bodyHtml: row.body_html };
 }

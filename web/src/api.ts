@@ -61,6 +61,8 @@ export interface ThreadMessage {
   subject: string; date: string; direction: 'in' | 'out'; body: string;
   snippet: string; isDraft: boolean; filterReason: string | null;
   bodyHtml: string | null;
+  /** An HTML body exists but was not sent with the thread; fetch on expand. */
+  htmlDeferred?: boolean;
   attachments: { id: number; filename: string; mimeType: string; size: number; isInline: boolean; contentId: string | null }[];
 }
 
@@ -134,6 +136,8 @@ export const api = {
   clients: (view: string) => request<{ clients: any[] }>(`/api/clients?view=${view}`),
   users: () => request<{ users: any[] }>('/api/users'),
 
+  messageBody: (itemId: number, messageId: number) =>
+    request<{ bodyHtml: string | null }>(`/api/items/${itemId}/messages/${messageId}/body`),
   thread: (id: number, refresh = true) => request<ThreadView>(`/api/items/${id}/thread?refresh=${refresh}`),
   events: (id: number) => request<{ events: any[] }>(`/api/items/${id}/events`),
 

@@ -182,11 +182,25 @@ export function Thread({ itemId, user, clients, onClose, onChanged }: {
               message={m}
               earlierMessages={thread.messages.slice(0, index).map((p) => p.body || p.snippet || '').filter(Boolean)}
               open={expanded.has(m.id)}
-              onToggle={() => setExpanded((prev) => {
-                const next = new Set(prev);
-                next.has(m.id) ? next.delete(m.id) : next.add(m.id);
-                return next;
-              })}
+              onToggle={() => {
+                // Only the newest body travels with the thread. Anything else
+                // is fetched the first time it is opened, which is what keeps
+                // a 124-message thread from shipping 16.8MB nobody reads.
+                if (!expanded.has(m.id) && m.htmlDeferred && !m.bodyHtml) {
+                  api.messageBody(itemId, m.id)
+                    .then((b) => setThread((prev) => (prev ? {
+                      ...prev,
+                      messages: prev.messages.map((x) => (x.id === m.id
+                        ? { ...x, bodyHtml: b.bodyHtml, htmlDeferred: false } : x)),
+                    } : prev)))
+                    .catch(() => {});
+                }
+                setExpanded((prev) => {
+                  const next = new Set(prev);
+                  next.has(m.id) ? next.delete(m.id) : next.add(m.id);
+                  return next;
+                });
+              }}
               onReply={() => openComposer(m.id, false)}
               onReplyAll={() => openComposer(m.id, true)}
             />
