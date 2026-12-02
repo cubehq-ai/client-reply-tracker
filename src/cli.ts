@@ -7,6 +7,8 @@ import { syncAllMailboxes } from './sync/mailboxSync.js';
 import { syncClients } from './sync/clients.js';
 import { seedReferenceData } from './sync/seed.js';
 import { reconcileOpenItems } from './sync/reconcile.js';
+import { retriageOpenItems } from './pipeline/retriage.js';
+import { pruneRemovedClients } from './sync/pruneClients.js';
 import { renewWatches } from './sync/watch.js';
 import { purgeOldBodies } from './sync/retention.js';
 import { sendDailyDigests, sendImmediateAlerts } from './sync/digest.js';
@@ -51,6 +53,16 @@ const commands: Record<string, () => Promise<unknown>> = {
   'sync-clients': () => syncClients(),
   sync: () => syncAllMailboxes(),
   reconcile: () => reconcileOpenItems(),
+  /**
+   * Re-apply the sender rules to items ingested before those rules existed.
+   *
+   *   npm run cli retriage -- --dry    (count only, changes nothing)
+   *   npm run cli retriage
+   *
+   * reconcile asks whether a conversation was answered, never whether it
+   * deserved an item, so a new filter leaves the existing queue untouched.
+   */
+  retriage: () => retriageOpenItems(process.argv.includes('--dry')),
   'renew-watches': () => renewWatches(),
   'purge-bodies': () => purgeOldBodies(),
   digests: () => sendDailyDigests(),
@@ -70,6 +82,16 @@ const commands: Record<string, () => Promise<unknown>> = {
   'preview-internal-clients': async () => (await buildClientRecords()).stats,
   'sync-teams': () => syncTeamsFromInternal(),
   'sync-churned': () => markChurnedClients(),
+  /**
+   * Delete clients the internal dashboard no longer lists, and their mail.
+   *
+   *   npm run cli prune-clients -- --dry
+   *   npm run cli prune-clients
+   *
+   * Aborts rather than deleting when the source returns nothing or when too
+   * much of the list is missing at once.
+   */
+  'prune-clients': () => pruneRemovedClients(process.argv.includes('--dry')),
   'hourly-status': () => checkUnrespondedItems(),
   'backfill-contacts': async () => backfillContacts((await loadOrgContext()).orgDomains),
   'contact-stats': () => contactStats(),

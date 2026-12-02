@@ -4,6 +4,7 @@ import { config } from '../lib/config.js';
 import { logger } from '../lib/logger.js';
 import { isEntrypoint } from '../lib/main.js';
 import { syncClients } from '../sync/clients.js';
+import { pruneRemovedClients } from '../sync/pruneClients.js';
 import { syncTeamsFromInternal } from '../sync/internalSync.js';
 import { sendDailyDigests, sendImmediateAlerts } from '../sync/digest.js';
 import { discoverMailboxes } from '../sync/discovery.js';
@@ -66,6 +67,11 @@ export function startWorker(): void {
   // the order of days. Settings can sync on demand when something needs
   // picking up sooner.
   cron.schedule('0 * * * *', guarded('sync-clients', () => syncClients()), { timezone: tz });
+  // Tuesdays at 03:30, after the hourly client sync has refreshed the list.
+  // Weekly rather than nightly because this one deletes: a client dropped
+  // from the dashboard loses its mail here, and a source that answers badly
+  // should get a week of hourly syncs to prove itself first.
+  cron.schedule('30 3 * * 2', guarded('prune-clients', () => pruneRemovedClients()), { timezone: tz });
 
   // Teams and membership from the same dashboard, once a day at 18:00. People
   // join, leave or change team rarely, and Settings can sync on demand when

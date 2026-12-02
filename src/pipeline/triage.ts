@@ -22,7 +22,7 @@ export interface TriageResult {
   unmatchedClient: boolean;
 }
 
-const BULK_LABELS = new Set(['SPAM', 'CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS']);
+export const BULK_LABELS = new Set(['SPAM', 'CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS']);
 
 const AUTOMATED_LOCAL = /^(no[-._]?reply|do[-._]?not[-._]?reply|donotreply|notifications?|mailer[-._]?daemon|postmaster|bounces?)([-._+].*)?$/i;
 
@@ -91,7 +91,7 @@ const ROLE_LOCAL = new Set([
  * Suffixes are stripped so "support+tag", "news-uk" and "info.us" are caught,
  * and a leading "the" is ignored because "theteam@" is the same sender.
  */
-function isRoleAddress(local: string): boolean {
+export function isRoleAddress(local: string): boolean {
   const bare = local.toLowerCase().split(/[+]/)[0] ?? '';
   if (ROLE_LOCAL.has(bare.replace(/[-._]/g, ''))) return true;
   // "news-uk", "sales.emea", "support_2024": the head decides.
