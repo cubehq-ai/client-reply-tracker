@@ -53,8 +53,9 @@ const ROLE_LOCAL = new Set([
   // Commercial
   'sales', 'marketing', 'promo', 'promotions', 'offers', 'deals', 'partners',
   'partnerships', 'business', 'bizdev', 'leads', 'crm', 'outreach', 'growth',
-  // Money
-  'billing', 'invoice', 'invoices', 'invoicing', 'accounts', 'accounting',
+  // Money. 'billing' is deliberately absent: a client's billing@ chases real
+  // invoices and expects an answer, so it is a person's desk, not a list.
+  'invoice', 'invoices', 'invoicing', 'accounts', 'accounting',
   'accountspayable', 'accountsreceivable', 'payments', 'payment', 'finance',
   'financial', 'receipts', 'receipt', 'orders', 'order', 'refunds', 'refund',
   'subscriptions', 'subscription',

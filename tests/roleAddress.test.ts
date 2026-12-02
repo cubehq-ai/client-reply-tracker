@@ -27,7 +27,7 @@ const ctx = {
 
 const ROLES = [
   'info@vendor.com', 'hello@vendor.com', 'support@vendor.com', 'sales@vendor.com',
-  'marketing@vendor.com', 'billing@vendor.com', 'newsletter@vendor.com',
+  'marketing@vendor.com', 'newsletter@vendor.com',
   'careers@vendor.com', 'alerts@vendor.com', 'webmaster@vendor.com',
   'feedback@vendor.com', 'orders@vendor.com', 'team@vendor.com',
   'news-uk@vendor.com', 'support+ticket123@vendor.com', 'sales.emea@vendor.com',
@@ -35,6 +35,8 @@ const ROLES = [
 ];
 
 const PEOPLE = [
+  // billing@ chases real invoices and expects an answer.
+  'billing@vendor.com',
   'priya@vendor.com', 'j.smith@vendor.com', 'anna-maria@vendor.com',
   'rahul.menon2@vendor.com', 'li.wei@vendor.com', 'o.brien@vendor.com',
   'mary@vendor.com', 'sasi@vendor.com',
