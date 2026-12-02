@@ -70,11 +70,13 @@ export function App() {
   useEffect(() => {
     if (!user) return;
     void api.health().then(setHealth).catch(() => {});
-    void api.clients('all').then((r) => setClients(r.clients)).catch(() => {});
-    void api.users().then((r) => setUsers(r.users)).catch(() => {});
-    void api.teams('all').then((r) => setTeams(r.teams)).catch(() => {});
-    loadViews();
-  }, [user, refreshKey, loadViews]);
+    // One request for the four lists the sidebar and filters need. They were
+    // four, each owing a session lookup and a query to a database 176ms away,
+    // and none of them changes while someone reads their inbox.
+    void api.bootstrap('all')
+      .then((r) => { setClients(r.clients); setUsers(r.users); setTeams(r.teams); setViews(r.views); })
+      .catch(() => {});
+  }, [user, refreshKey]);
 
   useEffect(() => {
     window.addEventListener('rq:views-changed', loadViews);

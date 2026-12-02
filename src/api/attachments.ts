@@ -13,14 +13,28 @@ export interface AttachmentRow {
 }
 
 /** Attachments on one message, for listing under it. */
-export async function listAttachments(messageIds: number[]): Promise<Map<number, AttachmentRow[]>> {
-  if (messageIds.length === 0) return new Map();
+/**
+ * Every attachment in one item's thread, keyed by message.
+ *
+ * This used to take message ids, so it could only run after the message
+ * query had come back: one more round trip, in series, to a database 176ms
+ * away. Going through the item needs nothing the caller has to fetch first,
+ * so it joins the batch that already runs in parallel.
+ */
+export async function listAttachmentsForItem(itemId: number): Promise<Map<number, AttachmentRow[]>> {
   const rows = await query<any>(
-    `SELECT id, message_id, filename, mime_type, size_bytes, is_inline, content_id
-       FROM attachments WHERE message_id = ANY($1::bigint[])
-      ORDER BY is_inline, filename`,
-    [messageIds],
+    `SELECT a.id, a.message_id, a.filename, a.mime_type, a.size_bytes, a.is_inline, a.content_id
+       FROM attachments a
+       JOIN messages m ON m.id = a.message_id
+       JOIN items i ON i.conversation_id = m.conversation_id
+      WHERE i.id = $1
+      ORDER BY a.is_inline, a.filename`,
+    [itemId],
   );
+  return groupByMessage(rows);
+}
+
+function groupByMessage(rows: any[]): Map<number, AttachmentRow[]> {
   const out = new Map<number, AttachmentRow[]>();
   for (const r of rows) {
     const list = out.get(Number(r.message_id)) ?? [];

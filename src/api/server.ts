@@ -238,6 +238,28 @@ export async function buildServer(): Promise<FastifyInstance> {
     return { users: await query("SELECT id, email, name, role FROM users WHERE status = 'active' ORDER BY email") };
   });
 
+  /**
+   * The four lists the dashboard needs before it can draw anything, in one
+   * request.
+   *
+   * Clients, teams, users and saved views were four separate calls on every
+   * page load. Each owed a session lookup and its own query against a
+   * database 176ms away, and none of them changes while someone reads their
+   * inbox. Fetched together they cost one round trip's worth of waiting
+   * instead of four, because the queries run concurrently inside it.
+   */
+  app.get('/api/bootstrap', async (req) => {
+    const user = await requireUser(req);
+    const view = ((req.query as any)?.view as QueueFilters['view']) ?? 'all';
+    const [clients, teams, users, views] = await Promise.all([
+      clientOverview(user, view),
+      teamOverview(user, view),
+      query("SELECT id, email, name, role FROM users WHERE status = 'active' ORDER BY email"),
+      listSavedViews(user),
+    ]);
+    return { clients, teams, users, views };
+  });
+
   // ---------- one item ----------
   app.get('/api/items/:id/thread', async (req) => {
     const user = await requireUser(req);

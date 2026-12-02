@@ -136,6 +136,8 @@ export const api = {
   clients: (view: string) => request<{ clients: any[] }>(`/api/clients?view=${view}`),
   users: () => request<{ users: any[] }>('/api/users'),
 
+  bootstrap: (view = 'all') =>
+    request<{ clients: any[]; teams: any[]; users: any[]; views: any[] }>(`/api/bootstrap?view=${view}`),
   messageBody: (itemId: number, messageId: number) =>
     request<{ bodyHtml: string | null }>(`/api/items/${itemId}/messages/${messageId}/body`),
   thread: (id: number, refresh = true) => request<ThreadView>(`/api/items/${id}/thread?refresh=${refresh}`),

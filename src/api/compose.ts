@@ -8,7 +8,7 @@ import { loadOrgContext } from '../pipeline/context.js';
 import { normalizeSubject } from '../pipeline/normalize.js';
 import { refreshConversation } from '../sync/mailboxSync.js';
 import { audit } from './actions.js';
-import { listAttachments, type AttachmentRow } from './attachments.js';
+import { listAttachmentsForItem, type AttachmentRow } from './attachments.js';
 import { HttpError, type SessionUser } from './auth.js';
 
 export interface ThreadMessage {
@@ -69,7 +69,7 @@ export async function getThread(user: SessionUser, itemId: number, opts: { refre
 
   // Everything keys off the item id, so these run as one round trip rather
   // than a lookup followed by four dependent queries.
-  const [itemRows, rows, ctx, ownThreadRows, lockRows, holders, otherMailboxes] = await Promise.all([
+  const [itemRows, rows, ctx, ownThreadRows, lockRows, holders, otherMailboxes, byMessage] = await Promise.all([
     query<any>(
       `SELECT i.*, c.subject, c.id AS conversation_id, cl.name AS client_name
          FROM items i JOIN conversations c ON c.id = i.conversation_id
@@ -131,6 +131,9 @@ export async function getThread(user: SessionUser, itemId: number, opts: { refre
       : user.canSendAsShared
         ? query<{ email: string }>("SELECT email FROM mailboxes WHERE kind = 'shared' AND status = 'active'")
         : Promise.resolve([] as { email: string }[]),
+    // Joined on the item, so it needs nothing from the message query and can
+    // run alongside it instead of after it.
+    listAttachmentsForItem(itemId),
   ]);
 
   const item = itemRows[0];
@@ -138,7 +141,6 @@ export async function getThread(user: SessionUser, itemId: number, opts: { refre
   const ownThread = ownThreadRows[0] ?? null;
   const lock = lockRows[0] ?? null;
 
-  const byMessage = await listAttachments(rows.map((r: any) => Number(r.id)));
 
   // The HTML bodies dominate the response: 547MB across the corpus, averaging
   // 25KB and reaching 200KB each, against a 4KB cap on the text. One thread
