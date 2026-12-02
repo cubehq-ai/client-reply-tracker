@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { z } from 'zod';
-import { one, query } from '../db/pool.js';
+import { getPool, one, query } from '../db/pool.js';
 import { config, useRealGoogle } from '../lib/config.js';
 import { logger } from '../lib/logger.js';
 import { isEntrypoint } from '../lib/main.js';
@@ -60,9 +60,26 @@ export async function buildServer(): Promise<FastifyInstance> {
   });
 
   app.get('/api/health', async () => {
+    // Timed separately from everything else. A page that feels slow is
+    // usually the distance to the database rather than the work done in it,
+    // and guessing at that from outside the container cannot tell the two
+    // apart: dbPingMs is one round trip and nothing else.
+    const pingStart = Date.now();
+    await one<{ ok: number }>('SELECT 1 AS ok');
+    const dbPingMs = Date.now() - pingStart;
+
+    const syncStart = Date.now();
     const [db, sync] = await Promise.all([one<{ ok: number }>('SELECT 1 AS ok'), syncHealth()]);
+    const syncHealthMs = Date.now() - syncStart;
+
+    const p = getPool();
     return {
       ok: db?.ok === 1,
+      timing: {
+        dbPingMs,
+        syncHealthMs,
+        pool: { total: p.totalCount, idle: p.idleCount, waiting: p.waitingCount },
+      },
       sync,
       googleBackend: useRealGoogle() ? 'real' : 'fake',
       sendEnabled: config.safety.sendEnabled,
