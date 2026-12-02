@@ -78,6 +78,19 @@ describe('role addresses are filtered without a model call', () => {
     expect(r.filterReason).toBe('client_marketing');
   });
 
+  it("filters a client's no-reply address, which cannot receive a reply", () => {
+    const r = triage(msg('no-reply@acme.com'), { clientId: 1 } as any, { ...ctx, isClient: true } as any);
+    expect(r.classify).toBe(false);
+    expect(r.filterReason).toBe('automated_sender');
+  });
+
+  it('filters a calendar invite from a client, which is accepted in a calendar', () => {
+    const invite = { ...msg('priya@acme.com'), hasCalendarPart: true } as any;
+    const r = triage(invite, { clientId: 1 } as any, { ...ctx, isClient: true } as any);
+    expect(r.classify).toBe(false);
+    expect(r.filterReason).toBe('calendar');
+  });
+
   it('filters a client blast carrying List-Unsubscribe without the label', () => {
     const promo = { ...msg('news@acme.com'), headers: { 'list-unsubscribe': '<mailto:u@acme.com>' } } as any;
     const r = triage(promo, { clientId: 1 } as any, { ...ctx, isClient: true } as any);

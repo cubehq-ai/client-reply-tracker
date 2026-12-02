@@ -1,6 +1,9 @@
 import { query } from '../db/pool.js';
 import { logger } from '../lib/logger.js';
-import { isRoleAddress, BULK_LABELS } from './triage.js';
+import { isRoleAddress, isAutomatedLocal, BULK_LABELS } from './triage.js';
+
+/** Google Calendar's subject format: the prefix AND an " @ " time. */
+const CALENDAR_SUBJECT = /^(invitation|updated invitation|cancelled event|accepted|declined|tentative)\b.*\s@\s/i;
 
 export interface RetriageResult {
   checked: number;
@@ -49,6 +52,26 @@ export async function retriageOpenItems(dryRun = false): Promise<RetriageResult>
 
   for (const r of rows) {
     const local = r.from_email.split('@')[0] ?? '';
+
+    // A no-reply address discards anything sent to it, whoever owns it.
+    if (isAutomatedLocal(local)) {
+      toClose.push({ id: r.item_id, reason: 'automated_sender' });
+      byReason.automated_sender = (byReason.automated_sender ?? 0) + 1;
+      if (examples.length < 10) examples.push({ subject: r.subject, from: r.from_email, reason: 'automated_sender' });
+      continue;
+    }
+
+    // hasCalendarPart is not retained on the message, so an invite is
+    // recognised after the fact by Google Calendar's own subject format,
+    // which pairs the prefix with " @ " and a time. Both halves are required:
+    // "Invitation: let's talk" from a person is not an invite.
+    if (CALENDAR_SUBJECT.test(r.subject ?? '')) {
+      toClose.push({ id: r.item_id, reason: 'calendar' });
+      byReason.calendar = (byReason.calendar ?? 0) + 1;
+      if (examples.length < 10) examples.push({ subject: r.subject, from: r.from_email, reason: 'calendar' });
+      continue;
+    }
+
     if (!isRoleAddress(local)) continue;
     const bulk = (r.labels ?? []).some((l) => BULK_LABELS.has(l));
     const isClient = r.client_id !== null;

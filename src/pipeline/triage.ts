@@ -24,7 +24,7 @@ export interface TriageResult {
 
 export const BULK_LABELS = new Set(['SPAM', 'CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS']);
 
-const AUTOMATED_LOCAL = /^(no[-._]?reply|do[-._]?not[-._]?reply|donotreply|notifications?|mailer[-._]?daemon|postmaster|bounces?)([-._+].*)?$/i;
+export const AUTOMATED_LOCAL = /^(no[-._]?reply|do[-._]?not[-._]?reply|donotreply|notifications?|mailer[-._]?daemon|postmaster|bounces?)([-._+].*)?$/i;
 
 /**
  * Role addresses: a department, a product or a mailing list, never a person.
@@ -91,6 +91,11 @@ const ROLE_LOCAL = new Set([
  * Suffixes are stripped so "support+tag", "news-uk" and "info.us" are caught,
  * and a leading "the" is ignored because "theteam@" is the same sender.
  */
+/** no-reply, donotreply, mailer-daemon and friends. */
+export function isAutomatedLocal(local: string): boolean {
+  return AUTOMATED_LOCAL.test(local);
+}
+
 export function isRoleAddress(local: string): boolean {
   const bare = local.toLowerCase().split(/[+]/)[0] ?? '';
   if (ROLE_LOCAL.has(bare.replace(/[-._]/g, ''))) return true;
@@ -159,6 +164,23 @@ export function triage(msg: NormalizedMessage, match: ClientMatch, ctx: TriageCo
     const automated = automatedSignal(msg);
     if (automated) {
       return { branch: 'client', classify: false, reason: 'filtered', filterReason: automated, unmatchedClient: false };
+    }
+    // Being a client's domain does not make these answerable. A no-reply
+    // address discards whatever is sent to it, and an invite is accepted in
+    // a calendar, not by replying. Both were reaching the queue only because
+    // branch 1 returns before the bulk rules: 77 invites and 22 no-reply
+    // senders sat in Needs reply.
+    if (AUTOMATED_LOCAL.test(local)) {
+      return {
+        branch: 'client', classify: false, reason: 'filtered',
+        filterReason: 'automated_sender', unmatchedClient: false,
+      };
+    }
+    if (msg.hasCalendarPart) {
+      return {
+        branch: 'client', classify: false, reason: 'filtered',
+        filterReason: 'calendar', unmatchedClient: false,
+      };
     }
     // A client's own marketing list. Neither signal is enough alone: a person
     // at the client writing from Promotions is real work, and their support@
