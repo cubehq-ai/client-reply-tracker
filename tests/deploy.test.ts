@@ -101,6 +101,9 @@ describe('.env.example matches what the app reads', () => {
     read.add('DNS_FALLBACK_SERVERS');
     for (const k of ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET',
       'GOOGLE_OAUTH_REDIRECT_URI']) read.add(k);
+    // Read in db/pool.ts, which config.ts cannot own: the pool is built
+    // before config is safe to touch.
+    read.add('DB_POOL_MAX');
     // Test-only or legacy aliases, deliberately undocumented.
     for (const k of ['FIXTURES_ENABLED', 'MONGO_URL', 'DB_NAME', 'CLIENT_DB_URL',
       'INTERNAL_DB_URL', 'INTERNAL_DB_CLIENTS_QUERY', 'INTERNAL_DB_EMPLOYEES_QUERY']) read.delete(k);

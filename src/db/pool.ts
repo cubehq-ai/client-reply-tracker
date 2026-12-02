@@ -63,8 +63,16 @@ function createPool(address?: string): pg.Pool {
     // servername keeps SNI pointed at the real host, which Neon routes on and
     // TLS validates against, even when connecting straight to an address.
     ssl: needsSsl ? { rejectUnauthorized: true, servername: host } : undefined,
-    max: 10,
+    // One dashboard page load fires nine requests, each running two or three
+    // queries, so ten connections put the later ones in a queue waiting for a
+    // free one -- on top of the round trip they already owe. The ceiling is a
+    // variable because a Neon plan's connection limit, not this process, is
+    // what it has to stay under.
+    max: Number(process.env.DB_POOL_MAX ?? '20'),
     idleTimeoutMillis: 30_000,
+    // Neon is far enough away that the default 0 (wait forever) turns a brief
+    // connection shortage into a page that never answers.
+    connectionTimeoutMillis: 10_000,
   });
 
   // An idle client dropped by the network emits here. Unhandled, it takes the

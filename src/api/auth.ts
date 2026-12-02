@@ -51,9 +51,52 @@ function readCookie(req: FastifyRequest, name: string): string | null {
   return null;
 }
 
+/**
+ * Sessions resolved recently, so a page load does not pay for the same
+ * lookup nine times over.
+ *
+ * Opening the dashboard fires nine requests, and every one of them began by
+ * joining sessions to users before doing its own work. Against a database a
+ * couple of hundred milliseconds away that is nine round trips spent
+ * answering a question whose answer cannot change in the few hundred
+ * milliseconds the page takes to load.
+ *
+ * The window is deliberately short. A revoked session keeps working for at
+ * most this long, which is why sign-out evicts its entry outright rather
+ * than waiting the window out.
+ */
+const SESSION_CACHE_MS = 5_000;
+const sessionCache = new Map<string, { user: SessionUser; at: number }>();
+
+function cacheGet(id: string): SessionUser | null {
+  const hit = sessionCache.get(id);
+  if (!hit) return null;
+  if (Date.now() - hit.at > SESSION_CACHE_MS) {
+    sessionCache.delete(id);
+    return null;
+  }
+  return hit.user;
+}
+
+function cachePut(id: string, user: SessionUser): void {
+  // Unbounded growth is the obvious failure here; expired entries are swept
+  // whenever the map gets large rather than on a timer.
+  if (sessionCache.size > 500) {
+    const now = Date.now();
+    for (const [k, v] of sessionCache) if (now - v.at > SESSION_CACHE_MS) sessionCache.delete(k);
+  }
+  sessionCache.set(id, { user, at: Date.now() });
+}
+
+export function evictSession(id: string): void {
+  sessionCache.delete(id);
+}
+
 export async function currentUser(req: FastifyRequest): Promise<SessionUser | null> {
   const sessionId = readCookie(req, SESSION_COOKIE);
   if (sessionId) {
+    const cached = cacheGet(sessionId);
+    if (cached) return cached;
     const row = await one<{ id: string; email: string; name: string | null; role: string; can_send_as_shared: boolean }>(
       `SELECT u.id, u.email, u.name, u.role, u.can_send_as_shared
          FROM sessions s JOIN users u ON u.id = s.user_id
@@ -61,7 +104,12 @@ export async function currentUser(req: FastifyRequest): Promise<SessionUser | nu
       [sessionId],
     );
     if (row) {
-      return { id: Number(row.id), email: row.email, name: row.name, role: row.role as SessionUser['role'], canSendAsShared: row.can_send_as_shared };
+      const user: SessionUser = {
+        id: Number(row.id), email: row.email, name: row.name,
+        role: row.role as SessionUser['role'], canSendAsShared: row.can_send_as_shared,
+      };
+      cachePut(sessionId, user);
+      return user;
     }
   }
 
@@ -71,7 +119,11 @@ export async function currentUser(req: FastifyRequest): Promise<SessionUser | nu
 
 export async function destroySession(req: FastifyRequest): Promise<void> {
   const sessionId = readCookie(req, 'rq_session');
-  if (sessionId) await query('DELETE FROM sessions WHERE id = $1', [sessionId]);
+  if (!sessionId) return;
+  // Evict first: a signed-out cookie must stop working now, not when the
+  // cache window happens to lapse.
+  evictSession(sessionId);
+  await query('DELETE FROM sessions WHERE id = $1', [sessionId]);
 }
 
 export class HttpError extends Error {
