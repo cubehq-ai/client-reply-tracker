@@ -548,7 +548,21 @@ td > input[type="text"] { display: inline-block; }
      caption does not. */
   font-size: 0; color: transparent; text-indent: -9999px;
 }
-.msg-html td, .msg-html th { text-align: left; }
+/* The app's own table rules (full width, padded cells, a rule under every
+   row, uppercase muted headers) are for data tables, but mail is laid out
+   with tables too: a signature arrived spread across the panel with a grey
+   line under every line of it. Reset them inside rendered mail. The sender's
+   own inline styles are untouched, and still win over these. */
+.msg-html table {
+  width: auto; max-width: 100%; border-collapse: collapse;
+  font-size: inherit; line-height: inherit;
+}
+.msg-html td, .msg-html th {
+  text-align: left; vertical-align: baseline;
+  padding: 0; border: none;
+  font: inherit; color: inherit;
+  text-transform: none; letter-spacing: normal; white-space: normal;
+}
 .msg-html a { color: var(--accent); }
 .msg-html blockquote {
   margin: 6px 0 6px 10px; padding-left: 10px;
@@ -567,7 +581,6 @@ td > input[type="text"] { display: inline-block; }
    their own font-size declarations, which prepareHtml() rescales into a band
    around this value. Keep the two in step — MAIL_BASE_PX in mailHtml.ts. */
 .msg-html { font-size: 13.5px; line-height: 1.5; white-space: normal; }
-.msg-html table { max-width: 100%; }
 .msg-html * { max-width: 100%; }
 
 .images-blocked {
