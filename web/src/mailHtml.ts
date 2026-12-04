@@ -104,6 +104,8 @@ export function prepareHtml(html: string, showImagesOrOptions: boolean | Prepare
 
   normaliseFontSizes(doc.body);
 
+  relaxFixedLayout(doc.body);
+
   dropEmptyCells(doc.body);
 
   // Links leave the app, and must not hand it the opener.
@@ -330,6 +332,66 @@ function collapseBlankSpace(root: HTMLElement): void {
   for (const edge of [root.firstElementChild, root.lastElementChild]) {
     if (edge && isBlank(edge)) edge.remove();
   }
+}
+
+/**
+ * Lets mail reflow when the panel is narrower than the sender assumed.
+ *
+ * A signature is a table of cells marked `white-space: nowrap`, which sets a
+ * minimum width the table cannot go below. The drawer is resizable, so at a
+ * narrow width that minimum is wider than the panel and the signature is cut
+ * off mid-word at the edge -- the overflow scrolls, but the bar sits off
+ * screen, so it reads as truncated rather than scrollable.
+ *
+ * Dropping nowrap costs nothing when there is room: the line only breaks once
+ * it has to. Kept for short runs that must not break -- a phone number or a
+ * separator reads as damage when it wraps -- which are also too short to be
+ * what forces the table wide.
+ */
+const NOWRAP_KEEP_CHARS = 24;
+
+function relaxFixedLayout(root: HTMLElement): void {
+  for (const el of [...root.querySelectorAll<HTMLElement>('[style*="nowrap" i]')]) {
+    const text = (el.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+    if (text.length > 0 && text.length <= NOWRAP_KEEP_CHARS && !/\s{2,}/.test(text)) {
+      // Short enough to keep together, and short enough not to be the reason
+      // the table is too wide.
+      if (!el.querySelector('[style*="nowrap" i]')) continue;
+    }
+    const style = el.getAttribute('style') ?? '';
+    const stripped = style.replace(/(^|;)\s*white-space\s*:\s*nowrap\s*(?=;|$)/gi, '$1');
+    el.setAttribute('style', stripped.replace(/^;+/, ''));
+  }
+
+  // The presentational attribute does the same job and is not reachable from
+  // a stylesheet.
+  for (const el of [...root.querySelectorAll('[nowrap]')]) el.removeAttribute('nowrap');
+
+  // A table given a width in pixels never goes below it, whatever max-width
+  // says, and it passes that floor up to every table wrapping it. One nested
+  // 415px table is enough to hold a whole signature wider than the panel.
+  // Turning the width into a ceiling is the pattern responsive mail already
+  // uses, and it holds the designed width whenever there is room for it.
+  for (const table of [...root.querySelectorAll<HTMLElement>('table')]) {
+    const attr = table.getAttribute('width');
+    if (attr && /^\d+$/.test(attr.trim())) {
+      table.removeAttribute('width');
+      setWidthCeiling(table, Number(attr.trim()));
+      continue;
+    }
+    const px = /(^|;)\s*width\s*:\s*([\d.]+)px/i.exec(table.getAttribute('style') ?? '');
+    if (px) setWidthCeiling(table, Number(px[2]));
+  }
+}
+
+/** Replaces a fixed pixel width with "fill the room, up to that width". */
+const MIN_CEILING_PX = 60;
+
+function setWidthCeiling(table: HTMLElement, px: number): void {
+  // A spacer table a few pixels wide is structure, not a layout decision.
+  if (!Number.isFinite(px) || px < MIN_CEILING_PX) return;
+  const style = (table.getAttribute('style') ?? '').replace(/(^|;)\s*width\s*:[^;]*/gi, '$1');
+  table.setAttribute('style', `${style.replace(/^;+/, '').replace(/;?\s*$/, '')};width:100%;max-width:${px}px`.replace(/^;/, ''));
 }
 
 /** Drops the fixed width and height an element was given by the sender. */

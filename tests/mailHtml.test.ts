@@ -400,3 +400,47 @@ describe('line breaks', () => {
     expect(visible).toMatch(/Best<br>\s*Anishikar/);
   });
 });
+
+describe('fitting a narrow drawer', () => {
+  // The drawer is resizable down to 420px. A signature is a stack of tables
+  // marked nowrap, often with a pixel width on one of them, and a table never
+  // renders below either floor: the signature was cut off mid-word at the
+  // panel edge, with the scrollbar off screen.
+  it('drops nowrap so a long line can break', () => {
+    const { visible } = prepareHtml(
+      '<table><tr><td style="white-space: nowrap; color: #555">a: 3790 Paradise Rd, Ste 250, Las Vegas, NV 89169</td></tr></table>',
+      true,
+    );
+    expect(visible).not.toMatch(/nowrap/i);
+    // Everything else the sender asked for survives.
+    expect(visible).toContain('color');
+  });
+
+  it('keeps nowrap on a short run that reads as damage when it breaks', () => {
+    const { visible } = prepareHtml('<table><tr><td style="white-space:nowrap">+1 702.947.8330</td></tr></table>', true);
+    expect(visible).toMatch(/nowrap/i);
+  });
+
+  it('drops the nowrap attribute, which no stylesheet can reach', () => {
+    const { visible } = prepareHtml('<table><tr><td nowrap>text that is long enough to wrap somewhere</td></tr></table>', true);
+    expect(visible).not.toContain('nowrap');
+  });
+
+  it("turns a table's fixed width into a ceiling", () => {
+    const { visible } = prepareHtml('<table style="width: 415px"><tr><td>sig</td></tr></table>', true);
+    expect(visible).toContain('max-width:415px');
+    expect(visible).toContain('width:100%');
+    expect(visible).not.toMatch(/(^|;|")\s*width:\s*415px/);
+  });
+
+  it('does the same for the width attribute', () => {
+    const { visible } = prepareHtml('<table width="600"><tr><td>designed</td></tr></table>', true);
+    expect(visible).toContain('max-width:600px');
+    expect(visible).not.toContain('width="600"');
+  });
+
+  it('leaves a spacer table alone', () => {
+    const { visible } = prepareHtml('<table width="12"><tr><td>&nbsp;</td></tr></table>', true);
+    expect(visible).not.toContain('max-width');
+  });
+});
