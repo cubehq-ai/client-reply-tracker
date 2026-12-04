@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type ThreadView, type User } from './api';
 import { Message } from './Message';
 import { useDrawerWidth } from './useDrawerWidth';
+import { mergeFetchedBodies, messagesNeedingBody } from './threadBodies';
 
 const IGNORE_REASONS = [
   { value: 'not_needed', label: 'No reply needed' },
@@ -39,16 +40,24 @@ export function Thread({ itemId, user, clients, onClose, onChanged }: {
 
   const { width, startResize } = useDrawerWidth();
 
+  // Only the newest body travels with the thread; the rest are fetched on
+  // demand. Keep what has been fetched here, so a refresh of the thread does
+  // not hand back the deferred placeholder and drop a body already on screen.
+  const fetchedHtml = useRef<Map<number, string | null>>(new Map());
+  const fetching = useRef<Set<number>>(new Set());
+
   useEffect(() => {
     let live = true;
     setThread(null);
     setError(null);
     setComposer(null);
     setBody('');
+    fetchedHtml.current.clear();
+    fetching.current.clear();
 
     const apply = (t: ThreadView) => {
       if (!live) return;
-      setThread(t);
+      setThread({ ...t, messages: mergeFetchedBodies(t.messages, fetchedHtml.current) });
       setSendAs((prev) => prev || t.reply.sendAs[0] || user.email);
       // Newest expanded, everything before it collapsed — as any mail client does.
       setExpanded((prev) => (prev.size ? prev : new Set(t.messages.length ? [t.messages[t.messages.length - 1]!.id] : [])));
@@ -70,6 +79,34 @@ export function Thread({ itemId, user, clients, onClose, onChanged }: {
     };
   }, [itemId, user.email]);
 
+
+  /**
+   * Fetches the body of every message that is open and still deferred.
+   *
+   * This used to hang off the expand click, so it missed every other way a
+   * message comes to be on screen: "Expand all", a message opened for a reply,
+   * and anything already open when a background refresh of the thread handed
+   * back the deferred placeholder. Those all rendered the text/plain part
+   * instead, which is the sender's client's own rendering of its HTML, full of
+   * [cid:...] markers and bare <mailto:> links where the signature should be.
+   */
+  useEffect(() => {
+    if (!thread) return;
+    for (const id of messagesNeedingBody(thread.messages, expanded, fetching.current)) {
+      fetching.current.add(id);
+      api.messageBody(itemId, id)
+        .then((b) => {
+          // Remembered even when it comes back null: that answers the question
+          // for good, and stops the next refresh asking again.
+          fetchedHtml.current.set(id, b.bodyHtml);
+          setThread((prev) => (prev
+            ? { ...prev, messages: mergeFetchedBodies(prev.messages, fetchedHtml.current) }
+            : prev));
+        })
+        .catch(() => {})
+        .finally(() => fetching.current.delete(id));
+    }
+  }, [thread, expanded, itemId]);
 
   async function run(fn: () => Promise<any>, message: string) {
     setBusy(true);
@@ -183,18 +220,6 @@ export function Thread({ itemId, user, clients, onClose, onChanged }: {
               earlierMessages={thread.messages.slice(0, index).map((p) => p.body || p.snippet || '').filter(Boolean)}
               open={expanded.has(m.id)}
               onToggle={() => {
-                // Only the newest body travels with the thread. Anything else
-                // is fetched the first time it is opened, which is what keeps
-                // a 124-message thread from shipping 16.8MB nobody reads.
-                if (!expanded.has(m.id) && m.htmlDeferred && !m.bodyHtml) {
-                  api.messageBody(itemId, m.id)
-                    .then((b) => setThread((prev) => (prev ? {
-                      ...prev,
-                      messages: prev.messages.map((x) => (x.id === m.id
-                        ? { ...x, bodyHtml: b.bodyHtml, htmlDeferred: false } : x)),
-                    } : prev)))
-                    .catch(() => {});
-                }
                 setExpanded((prev) => {
                   const next = new Set(prev);
                   next.has(m.id) ? next.delete(m.id) : next.add(m.id);
